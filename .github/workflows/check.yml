@@ -5,7 +5,8 @@
 #
 # Each check is a command of Bun, which reads the repository's own config files.
 # A repository that needs something special adds a script with the name below to its
-# package.json, and that script runs instead.
+# package.json, and that script runs instead, on the Bun version that its package.json
+# names (`packageManager`, else `engines.bun`).
 #
 # GitHub ignores filters such as `branches` and `paths` on a required workflow.
 name: Shared checks
@@ -38,6 +39,7 @@ jobs:
         env:
           SCRIPT: ${{ matrix.script }}
           COMMAND: ${{ matrix.command }}
+          BUN: "1.5.0"
         run: |
           set -euo pipefail
           if [ ! -f package.json ]; then
@@ -47,14 +49,17 @@ jobs:
           own=$(jq -r --arg name "$SCRIPT" '.scripts[$name] // empty' package.json)
           if [ -n "$own" ]; then
             COMMAND="bun run $SCRIPT"
+            named=$(jq -r '((.packageManager // "") | capture("^bun@(?<v>[^+]+)").v) // .engines.bun // empty' package.json)
+            BUN="${named:-$BUN}"
           fi
+          echo "bun=$BUN" >> "$GITHUB_OUTPUT"
           echo "command=$COMMAND" >> "$GITHUB_OUTPUT"
 
       - name: Install Bun
         if: steps.choose.outputs.command != ''
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.5.0"
+          bun-version: ${{ steps.choose.outputs.bun }}
 
       - name: Install the packages
         if: steps.choose.outputs.command != ''
