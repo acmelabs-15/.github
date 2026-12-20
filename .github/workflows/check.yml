@@ -8,6 +8,13 @@
 # package.json, and that script runs instead, on the Bun version that its package.json
 # names (`packageManager`, else `engines.bun`).
 #
+# A repository whose own pull request workflow already runs a check names that workflow
+# in its package.json, and the check is not repeated here:
+#
+#   "sharedChecks": { "types": "quality.yml", "tests": "quality.yml" }
+#
+# That repository must also require its own workflow in a rule for the default branch.
+#
 # GitHub ignores filters such as `branches` and `paths` on a required workflow.
 name: Shared checks
 
@@ -37,6 +44,7 @@ jobs:
       - name: Choose what to run
         id: choose
         env:
+          NAME: ${{ matrix.name }}
           SCRIPT: ${{ matrix.script }}
           COMMAND: ${{ matrix.command }}
           BUN: "1.5.0"
@@ -44,6 +52,15 @@ jobs:
           set -euo pipefail
           if [ ! -f package.json ]; then
             echo "::notice::No package.json. Nothing to check."
+            exit 0
+          fi
+          workflow=$(jq -r --arg name "$NAME" '.sharedChecks[$name] // empty' package.json)
+          if [ -n "$workflow" ]; then
+            if [[ ! "$workflow" =~ ^[A-Za-z0-9._-]+\.ya?ml$ ]] || ! grep -qE '^\s*pull_request:|^on: pull_request$' ".github/workflows/$workflow"; then
+              echo "::error::package.json says that $workflow runs the $NAME check, but no such workflow runs on a pull request."
+              exit 1
+            fi
+            echo "::notice::$workflow of this repository runs the $NAME check."
             exit 0
           fi
           own=$(jq -r --arg name "$SCRIPT" '.scripts[$name] // empty' package.json)
