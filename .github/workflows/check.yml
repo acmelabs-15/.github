@@ -1,0 +1,55 @@
+# The shared pipeline of every acmelabs-15 repository.
+#
+# The organization's rules for the default branch require this workflow, so GitHub
+# runs it on each pull request in every repository they cover, from this file.
+# It runs the repository's own `check` script. A repository without one passes.
+#
+# GitHub ignores filters such as `branches` and `paths` on a required workflow.
+name: Shared check
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  shared-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Look for a check script
+        id: look
+        run: |
+          set -euo pipefail
+          script=
+          if [ -f package.json ]; then
+            script=$(jq -r '.scripts.check // empty' package.json)
+          fi
+          if [ -n "$script" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No check script in package.json. Nothing to check."
+          fi
+
+      # The version comes from package.json: `packageManager`, then `engines.bun`.
+      - name: Install Bun
+        if: steps.look.outputs.found == 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Install the packages
+        if: steps.look.outputs.found == 'true'
+        run: bun install --frozen-lockfile
+
+      # A plugin's checks can need `claude`: brain takes its types for mods from it.
+      - name: Install Claude Code, for a plugin
+        if: steps.look.outputs.found == 'true' && hashFiles('.claude-plugin/**') != ''
+        run: bun add -g @anthropic-ai/claude-code
+
+      - name: Run the check script
+        if: steps.look.outputs.found == 'true'
+        run: bun run check
