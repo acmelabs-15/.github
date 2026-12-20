@@ -18,14 +18,13 @@ permissions:
 
 jobs:
   check:
-    name: ${{ matrix.repo }} ${{ matrix.check.name }}
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        repo: [brain, design-system, todos]
-        check:
+        include:
           - { name: types, script: typecheck, command: bun check --no-script }
           - { name: lint, script: lint, command: bun lint --no-script }
           - { name: format, script: "format:check", command: bun fmt --check --no-script }
@@ -34,14 +33,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          repository: acmelabs-15/${{ matrix.repo }}
-          ref: ${{ matrix.repo == 'todos' && 'main' || 'shared-checks' }}
 
       - name: Choose what to run
         id: choose
         env:
-          SCRIPT: ${{ matrix.check.script }}
-          COMMAND: ${{ matrix.check.command }}
+          SCRIPT: ${{ matrix.script }}
+          COMMAND: ${{ matrix.command }}
           BUN: "1.5.0"
         run: |
           set -euo pipefail
@@ -68,7 +65,7 @@ jobs:
         if: steps.choose.outputs.command != ''
         run: bun install --frozen-lockfile
 
-      - name: Run ${{ matrix.check.name }}
+      - name: Run ${{ matrix.name }}
         if: steps.choose.outputs.command != ''
         env:
           COMMAND: ${{ steps.choose.outputs.command }}
